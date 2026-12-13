@@ -1,5 +1,13 @@
 #include "../include/combat.h"
 
+int rollDice(int numDice, int sides) {
+    int total = 0;
+    for (int i = 0; i < numDice; i++) {
+        total += (rand() % sides) + 1;
+    }
+    return total;
+}
+
 Enemy generateEnemy(int floor) {
     Enemy e;
     int tier = (floor < 1) ? 1 : floor;
@@ -38,7 +46,6 @@ Enemy generateEnemy(int floor) {
             e.goldReward = 32 + (tier - 2) * 10;
         }
     } else {
-        // Floor 4+ scaling
         strcpy(e.name, (roll == 0) ? "Abyssal Knight" : "Obsidian Drake");
         e.hp = 95 + (tier - 4) * 25;
         e.attack = 22 + (tier - 4) * 5;
@@ -55,38 +62,103 @@ void advanceFloor(Player *p) {
     printf("\nYou descend deeper into the dungeon! Now on Floor %d.\n", p->currentFloor);
 }
 
+static void resolveAttack(const char *attackerName, int attackStat,
+                          const char *defenderName, int defenseStat,
+                          int *defenderHp) {
+    int d20 = rollDice(1, 20);
+    int hitBonus = attackStat / 3;
+    int targetAC = 10 + (defenseStat / 2);
+
+    printf("\n[%s rolls 1d20: %d + %d = %d vs AC %d]\n",
+           attackerName, d20, hitBonus, d20 + hitBonus, targetAC);
+
+    if (d20 == 1) {
+        printf("CRITICAL MISS! %s stumbles and misses completely!\n", attackerName);
+        return;
+    }
+
+    if (d20 != 20 && (d20 + hitBonus) < targetAC) {
+        printf("MISS! %s's attack is deflected by %s!\n", attackerName, defenderName);
+        return;
+    }
+
+    /* Scale damage dice with attackStat: 1d6 base + 1 extra d6 per 10 attack */
+    int numDice = 1 + (attackStat / 10);
+    int statBonus = attackStat / 4;
+    int damage;
+
+    if (d20 == 20) {
+        damage = rollDice(numDice * 2, 6) + statBonus;
+        printf("CRITICAL HIT! %s strikes %s for %d damage (%dd6 + %d)!\n",
+               attackerName, defenderName, damage, numDice * 2, statBonus);
+    } else {
+        damage = rollDice(numDice, 6) + statBonus;
+        printf("HIT! %s strikes %s for %d damage (%dd6 + %d)!\n",
+               attackerName, defenderName, damage, numDice, statBonus);
+    }
+
+    *defenderHp -= damage;
+    if (*defenderHp < 0) {
+        *defenderHp = 0;
+    }
+}
+
 int startCombat(Player *p, Enemy *e) {
+    char input[64];
     int choice;
+
     printf("\nA wild %s (Floor %d) appears!\n", e->name, p->currentFloor);
 
     while (p->hp > 0 && e->hp > 0) {
-        printf("\n--- COMBAT TURN --- (%s: %d HP | %s: %d HP)\n", p->name, p->hp, e->name, e->hp);
-        printf("1. Attack\n2. Run Away\nChoose action: ");
-        scanf("%d", &choice);
+        printf("\n--- COMBAT TURN --- (%s: %d/%d HP | %s: %d HP)\n",
+               p->name, p->hp, p->maxHp, e->name, e->hp);
+        printf("1. Attack (Roll to Hit)\n");
+        printf("2. Run Away (1d20 Escape Check)\n");
+        printf("Choose action: ");
+        fflush(stdout);
+
+        if (fgets(input, sizeof(input), stdin) == NULL) {
+            return -1;
+        }
+        if (sscanf(input, "%d", &choice) != 1) {
+            printf("Invalid input! Enter 1 or 2.\n");
+            continue;
+        }
 
         if (choice == 1) {
-            int damageToEnemy = (p->attack - e->defense > 0) ? (p->attack - e->defense) : 1;
-            e->hp -= damageToEnemy;
-            printf("You strike the %s for %d damage!\n", e->name, damageToEnemy);
+            /* Player attacks first */
+            resolveAttack(p->name, p->attack, e->name, e->defense, &e->hp);
 
             if (e->hp <= 0) {
-                printf("You defeated the %s! Gained %d XP and %d gold.\n", e->name, e->xpReward, e->goldReward);
+                printf("\nYou defeated the %s! Gained %d XP and %d gold.\n",
+                       e->name, e->xpReward, e->goldReward);
                 p->xp += e->xpReward;
                 p->gold += e->goldReward;
-                return 1; // Victory
+                return 1;
             }
 
-            int damageToPlayer = (e->attack - p->defense > 0) ? (e->attack - p->defense) : 1;
-            p->hp -= damageToPlayer;
-            printf("The %s hits you back for %d damage!\n", e->name, damageToPlayer);
+            /* Enemy counter-attacks */
+            resolveAttack(e->name, e->attack, p->name, p->defense, &p->hp);
 
             if (p->hp <= 0) {
-                printf("You have been slain in combat...\n");
-                return 0; // Defeat
+                printf("\nYou have been slain in combat...\n");
+                return 0;
+            }
+        } else if (choice == 2) {
+            int escapeRoll = rollDice(1, 20);
+            printf("[Escape Roll 1d20: %d (need 8+)]\n", escapeRoll);
+            if (escapeRoll >= 8) {
+                printf("You escaped from the %s safely!\n", e->name);
+                return -1;
+            }
+            printf("Failed to escape! The %s gets a free strike!\n", e->name);
+            resolveAttack(e->name, e->attack, p->name, p->defense, &p->hp);
+            if (p->hp <= 0) {
+                printf("\nYou were struck down while fleeing...\n");
+                return 0;
             }
         } else {
-            printf("You fled from combat safely!\n");
-            return -1;
+            printf("Invalid choice! Pick 1 or 2.\n");
         }
     }
     return 0;
