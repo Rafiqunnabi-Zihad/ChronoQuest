@@ -110,10 +110,11 @@ int startCombat(Player *p, Enemy *e) {
     printf("\nA wild %s (Floor %d) appears!\n", e->name, p->currentFloor);
 
     while (p->hp > 0 && e->hp > 0) {
-        printf("\n--- COMBAT TURN --- (%s: %d/%d HP | %s: %d HP)\n",
-               p->name, p->hp, p->maxHp, e->name, e->hp);
+        printf("\n--- COMBAT TURN --- (%s: %d/%d HP, %d/%d Mana | %s: %d HP)\n",
+               p->name, p->hp, p->maxHp, p->mana, p->maxMana, e->name, e->hp);
         printf("1. Attack (Roll to Hit)\n");
-        printf("2. Run Away (1d20 Escape Check)\n");
+        printf("2. Heal (10 Mana - Restores 1d8 + %d HP)\n", p->defense / 2);
+        printf("3. Run Away (1d20 Escape Check)\n");
         printf("Choose action: ");
         fflush(stdout);
 
@@ -121,7 +122,7 @@ int startCombat(Player *p, Enemy *e) {
             return -1;
         }
         if (sscanf(input, "%d", &choice) != 1) {
-            printf("Invalid input! Enter 1 or 2.\n");
+            printf("Invalid input! Enter 1, 2, or 3.\n");
             continue;
         }
 
@@ -145,6 +146,32 @@ int startCombat(Player *p, Enemy *e) {
                 return 0;
             }
         } else if (choice == 2) {
+            int manaCost = 10;
+            if (p->mana < manaCost) {
+                printf("Not enough Mana to heal! (Need %d, have %d)\n", manaCost, p->mana);
+                continue; /* Let player pick another action without losing their turn */
+            }
+            if (p->hp >= p->maxHp) {
+                printf("You are already at full HP!\n");
+                continue;
+            }
+
+            p->mana -= manaCost;
+            int healAmount = rollDice(1, 8) + (p->defense / 2);
+            p->hp += healAmount;
+            if (p->hp > p->maxHp) {
+                p->hp = p->maxHp;
+            }
+            printf("\nYou channel healing energy and recover %d HP! (%d/%d HP, %d/%d Mana)\n",
+                   healAmount, p->hp, p->maxHp, p->mana, p->maxMana);
+
+            /* Enemy attacks after you heal */
+            resolveAttack(e->name, e->attack, p->name, p->defense, &p->hp);
+            if (p->hp <= 0) {
+                printf("\nYou have been slain in combat...\n");
+                return 0;
+            }
+        } else if (choice == 3) {
             int escapeRoll = rollDice(1, 20);
             printf("[Escape Roll 1d20: %d (need 8+)]\n", escapeRoll);
             if (escapeRoll >= 8) {
@@ -158,7 +185,7 @@ int startCombat(Player *p, Enemy *e) {
                 return 0;
             }
         } else {
-            printf("Invalid choice! Pick 1 or 2.\n");
+            printf("Invalid choice! Pick 1, 2, or 3.\n");
         }
     }
     return 0;

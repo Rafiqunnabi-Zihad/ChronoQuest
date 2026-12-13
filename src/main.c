@@ -29,9 +29,10 @@ void gameSession(Player *player, const char *saveFile) {
         displayCharacter(player);
         printf("\n--- ADVENTURE MENU ---\n");
         printf("1. Explore Dungeon (Battle on Floor %d)\n", player->currentFloor);
-        printf("2. Descend to Next Floor (Floor %d)\n", player->currentFloor + 1);
-        printf("3. Save Progress\n");
-        printf("4. Return to Main Menu\n");
+        printf("2. Rest at Camp (15 Gold - Full HP/Mana)\n");
+        printf("3. Descend to Next Floor (Floor %d)\n", player->currentFloor + 1);
+        printf("4. Save Progress\n");
+        printf("5. Return to Main Menu\n");
         printf("Enter your choice: ");
         fflush(stdout);
 
@@ -59,22 +60,23 @@ void gameSession(Player *player, const char *saveFile) {
                 break;
             }
             case 2:
+                restAtCamp(player);
+                saveGame(player, saveFile);
+                waitForEnter();
+                break;
+            case 3:
                 advanceFloor(player);
                 saveGame(player, saveFile);
                 printf("\nProgress saved on Floor %d!\n", player->currentFloor);
                 waitForEnter();
                 break;
-            case 3:
+            case 4:
                 saveGame(player, saveFile);
                 printf("\nGame saved to '%s'!\n", saveFile);
                 waitForEnter();
                 break;
-            case 4:
+            case 5:
                 return;
-            default:
-                printf("\nInvalid choice!\n");
-                waitForEnter();
-                break;
         }
     } while (1);
 }

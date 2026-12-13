@@ -48,3 +48,24 @@ void displayCharacter(const Player *p) {
     printf("\nAttack: %d | Defense: %d", p->attack, p->defense);
     printf("\nGold: %d | Floor: %d\n", p->gold, p->currentFloor);
 }
+
+void restAtCamp(Player *p) {
+    int cost = 15;
+
+    if (p->hp == p->maxHp && p->mana == p->maxMana) {
+        printf("\nYou are already at full HP and Mana!\n");
+        return;
+    }
+
+    if (p->gold < cost) {
+        printf("\nNot enough gold to rest at camp! (Need %d gold, you have %d)\n",
+               cost, p->gold);
+        return;
+    }
+
+    p->gold -= cost;
+    p->hp = p->maxHp;
+    p->mana = p->maxMana;
+    printf("\nYou rested at camp for %d gold. HP (%d/%d) and Mana (%d/%d) fully restored!\n",
+           cost, p->hp, p->maxHp, p->mana, p->maxMana);
+}
